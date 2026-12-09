@@ -1,0 +1,1438 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>ChargeZ — Battery Alarm &amp; Health Monitor</title>
+  <style>
+    :root {
+      --bg: #050608;
+      --surface: #0e1016;
+      --surface-2: #161923;
+      --border: rgba(255, 255, 255, 0.09);
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #10b981;
+      --accent-2: #06b6d4;
+      --accent-soft: rgba(16, 185, 129, 0.14);
+      --accent-glow: rgba(16, 185, 129, 0.35);
+      --warn: #f59e0b;
+      --danger: #f43f5e;
+      --radius: 22px;
+    }
+    body[data-theme="amoled"] {
+      --bg: #000000;
+      --surface: #0a0a0d;
+      --surface-2: #131318;
+      --border: rgba(255, 255, 255, 0.08);
+    }
+    body[data-theme="light"] {
+      --bg: #f3f5f9;
+      --surface: #ffffff;
+      --surface-2: #eef2f7;
+      --border: rgba(15, 23, 42, 0.09);
+      --text: #0f172a;
+      --muted: #64748b;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0; padding: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background: var(--bg); color: var(--text);
+      -webkit-text-size-adjust: 100%;
+      touch-action: manipulation;
+      overflow-x: hidden;
+    }
+    body { padding-bottom: 24px; min-height: 100vh; }
+
+    /* Header */
+    .header {
+      position: sticky; top: 0; z-index: 30;
+      background: var(--bg);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 16px;
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .brand-icon {
+      width: 36px; height: 36px; border-radius: 12px;
+      background: linear-gradient(135deg, var(--accent), var(--accent-2));
+      display: flex; align-items: center; justify-content: center;
+      color: #03130d; box-shadow: 0 6px 18px -4px var(--accent-glow);
+    }
+    .brand-title { font-size: 16px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.1; }
+    .brand-sub { font-size: 11px; color: var(--muted); font-weight: 600; }
+    .header-actions { display: flex; align-items: center; gap: 8px; }
+    .pill-btn {
+      border: 1px solid var(--border); background: var(--surface-2); color: var(--text);
+      border-radius: 12px; padding: 7px 11px; font-size: 12px; font-weight: 700;
+      display: inline-flex; align-items: center; gap: 6px; cursor: pointer;
+    }
+    .pill-btn:active { transform: scale(0.95); }
+
+    /* Layout */
+    .container { max-width: 540px; margin: 0 auto; padding: 14px 14px 20px; }
+    .page { display: none; animation: originPage 170ms cubic-bezier(0.22, 1, 0.36, 1) both; will-change: transform, opacity; }
+    .page.active { display: block; }
+    @keyframes originPage { from { opacity: 0; transform: translateY(8px) scale(0.986); } to { opacity: 1; transform: translateY(0) scale(1); } }
+    @keyframes originBoot { from { opacity: 0; transform: scale(0.975); } to { opacity: 1; transform: scale(1); } }
+    .vm-shell { animation: originBoot 195ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+
+    .card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 16px; margin-bottom: 14px;
+      contain: layout style;
+    }
+    .card-title-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px;
+    }
+    .card-title { font-size: 13px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+
+    /* Hero Gauge */
+    .hero-card {
+      display: flex; flex-direction: column; align-items: center; text-align: center;
+      background: radial-gradient(circle at 50% 0%, var(--accent-soft) 0%, var(--surface) 65%);
+      padding: 22px 16px 18px;
+    }
+    .ring-wrap { position: relative; width: 176px; height: 176px; display: flex; align-items: center; justify-content: center; }
+    .ring-svg { transform: rotate(-90deg); width: 176px; height: 176px; }
+    .ring-bg { fill: none; stroke: var(--surface-2); stroke-width: 12; }
+    .ring-fg { fill: none; stroke: var(--accent); stroke-width: 12; stroke-linecap: round; transition: stroke-dashoffset 220ms cubic-bezier(0.22, 1, 0.36, 1), stroke 180ms ease; }
+    .ring-center { position: absolute; display: flex; flex-direction: column; align-items: center; }
+    .pct-big { font-size: 46px; font-weight: 900; letter-spacing: -0.04em; line-height: 1; font-variant-numeric: tabular-nums; }
+    .status-chip {
+      margin-top: 8px; padding: 4px 10px; border-radius: 999px;
+      font-size: 11px; font-weight: 800; background: var(--accent-soft); color: var(--accent);
+      display: inline-flex; align-items: center; gap: 5px;
+    }
+    .status-chip.hot { background: rgba(244, 63, 94, 0.16); color: var(--danger); }
+    .status-chip.warn { background: rgba(245, 158, 11, 0.16); color: var(--warn); }
+
+    .stats-grid {
+      width: 100%; display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 18px;
+    }
+    .stat-box {
+      background: var(--surface-2); border: 1px solid var(--border);
+      border-radius: 14px; padding: 10px 6px; text-align: center;
+    }
+    .stat-lbl { font-size: 10px; font-weight: 700; color: var(--muted); text-transform: uppercase; }
+    .stat-val { font-size: 14px; font-weight: 800; margin-top: 3px; font-variant-numeric: tabular-nums; }
+
+    /* Slider & Chips */
+    .target-row { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 8px; }
+    .target-num { font-size: 28px; font-weight: 900; color: var(--accent); font-variant-numeric: tabular-nums; }
+    input[type="range"] {
+      width: 100%; accent-color: var(--accent); height: 6px; cursor: pointer; margin: 6px 0 12px;
+    }
+    .chip-row { display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 14px; }
+    .chip {
+      flex: 1; min-width: 48px; padding: 8px 6px; border-radius: 12px;
+      border: 1px solid var(--border); background: var(--surface-2); color: var(--text);
+      font-size: 12px; font-weight: 800; text-align: center; cursor: pointer;
+    }
+    .chip.active { background: var(--accent); color: #04130d; border-color: var(--accent); }
+
+    /* Toggle Rows */
+    .toggle-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      padding: 11px 0; border-top: 1px solid var(--border);
+    }
+    .toggle-row:first-of-type { border-top: none; padding-top: 4px; }
+    .toggle-title { font-size: 13px; font-weight: 800; }
+    .toggle-sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
+    .switch {
+      position: relative; width: 46px; height: 26px; border-radius: 999px;
+      background: var(--surface-2); border: 1px solid var(--border); cursor: pointer; flex-shrink: 0;
+      transition: background 180ms ease;
+    }
+    .switch.on { background: var(--accent); border-color: var(--accent); }
+    .switch-knob {
+      position: absolute; top: 2px; left: 2px; width: 20px; height: 20px;
+      border-radius: 50%; background: #fff; transition: transform 180ms ease;
+    }
+    .switch.on .switch-knob { transform: translateX(20px); }
+
+    .btn-primary {
+      width: 100%; border: none; border-radius: 14px; padding: 12px 14px;
+      background: linear-gradient(135deg, var(--accent), var(--accent-2));
+      color: #03130d; font-size: 13px; font-weight: 900; cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+    }
+    .btn-primary:active { transform: scale(0.98); }
+    .btn-soft {
+      border: 1px solid var(--border); border-radius: 12px; padding: 9px 12px;
+      background: var(--surface-2); color: var(--text); font-size: 12px; font-weight: 700; cursor: pointer;
+    }
+    .btn-soft:active { transform: scale(0.96); }
+
+    /* Heat List & Issues */
+    .heat-bar-wrap { height: 10px; border-radius: 999px; background: var(--surface-2); overflow: hidden; margin: 10px 0 6px; }
+    .heat-bar { height: 100%; border-radius: 999px; transition: width 250ms ease, background 250ms ease; }
+    .log-item, .issue-item {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 11px 12px; border-radius: 14px; background: var(--surface-2);
+      border: 1px solid var(--border); margin-bottom: 8px;
+    }
+    .badge {
+      padding: 3px 8px; border-radius: 999px; font-size: 10px; font-weight: 800; text-transform: uppercase;
+    }
+    .badge-ok { background: rgba(16, 185, 129, 0.16); color: #34d399; }
+    .badge-warn { background: rgba(245, 158, 11, 0.16); color: #fbbf24; }
+    .badge-hot { background: rgba(244, 63, 94, 0.18); color: #fb7185; }
+
+    .param-row {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 9px 0; border-bottom: 1px solid var(--border); font-size: 13px;
+    }
+    .param-row:last-child { border-bottom: none; }
+
+    /* Bottom Nav */
+    .bottom-nav {
+      position: fixed; bottom: 12px; left: 50%; transform: translateX(-50%);
+      width: calc(100% - 28px); max-width: 512px; z-index: 40;
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 22px; padding: 6px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px;
+      box-shadow: 0 14px 34px -8px rgba(0, 0, 0, 0.7);
+    }
+    .nav-btn {
+      border: none; background: transparent; color: var(--muted);
+      border-radius: 16px; padding: 9px 6px; font-size: 11px; font-weight: 800;
+      display: flex; flex-direction: column; align-items: center; gap: 4px; cursor: pointer;
+    }
+    .nav-btn.active { background: var(--accent-soft); color: var(--accent); }
+
+    /* Fullscreen Alarm Overlay */
+    .alarm-overlay {
+      display: none; position: fixed; inset: 0; z-index: 90;
+      background: rgba(5, 7, 12, 0.96); color: #fff;
+      flex-direction: column; align-items: center; justify-content: center;
+      padding: 28px; text-align: center;
+    }
+    .alarm-overlay.show { display: flex; }
+    .alarm-pulse {
+      width: 112px; height: 112px; border-radius: 50%;
+      background: rgba(16, 185, 129, 0.2); border: 3px solid var(--accent);
+      display: flex; align-items: center; justify-content: center;
+      animation: pulseRing 1.1s infinite ease-in-out; margin-bottom: 20px;
+    }
+    .alarm-pulse.hot { background: rgba(244, 63, 94, 0.2); border-color: var(--danger); }
+    @keyframes pulseRing {
+      0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.45); }
+      50% { transform: scale(1.08); box-shadow: 0 0 0 22px rgba(16, 185, 129, 0); }
+    }
+    .toast {
+      position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%);
+      background: #111827; color: #fff; border: 1px solid rgba(255,255,255,0.14);
+      padding: 9px 16px; border-radius: 999px; font-size: 12px; font-weight: 700;
+      opacity: 0; pointer-events: none; transition: opacity 200ms ease; z-index: 80;
+      white-space: nowrap;
+    }
+    .toast.show { opacity: 1; }
+    .demo-bar { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+    .credits-card { text-align: center; }
+    .card { contain: layout style; will-change: auto; }
+    .ring-fg, .heat-bar, .switch-knob { will-change: transform, stroke-dashoffset; }
+    body[data-perf="lite"] *, body[data-perf="lite"] *::before, body[data-perf="lite"] *::after {
+      animation: none !important; transition: none !important; box-shadow: none !important;
+    }
+    .perf-pill {
+      display: inline-flex; align-items: center; gap: 4px;
+      padding: 3px 8px; border-radius: 999px; font-size: 10px; font-weight: 900;
+      background: rgba(6, 182, 212, 0.16); color: #22d3ee; letter-spacing: 0.04em;
+    }
+    .credits-author { font-size: 16px; font-weight: 900; letter-spacing: 0.28em; color: var(--accent); margin: 6px 0 12px; }
+
+    /* =========================================================
+       ViMusic-Inspired UI System (Vertical Rail + Dynamic Accents + Mini-Bar)
+       ========================================================= */
+    body[data-accent="emerald"] { --accent: #10b981; --accent-2: #06b6d4; --accent-soft: rgba(16, 185, 129, 0.15); --accent-glow: rgba(16, 185, 129, 0.36); }
+    body[data-accent="violet"]  { --accent: #8b5cf6; --accent-2: #c084fc; --accent-soft: rgba(139, 92, 246, 0.16); --accent-glow: rgba(139, 92, 246, 0.38); }
+    body[data-accent="cyan"]    { --accent: #06b6d4; --accent-2: #38bdf8; --accent-soft: rgba(6, 182, 212, 0.16); --accent-glow: rgba(6, 182, 212, 0.36); }
+    body[data-accent="rose"]    { --accent: #f43f5e; --accent-2: #fb7185; --accent-soft: rgba(244, 63, 94, 0.16); --accent-glow: rgba(244, 63, 94, 0.36); }
+    body[data-accent="amber"]   { --accent: #f59e0b; --accent-2: #fbbf24; --accent-soft: rgba(245, 158, 11, 0.16); --accent-glow: rgba(245, 158, 11, 0.36); }
+
+    body[data-theme="liquid-glass"] {
+      --bg: #080c17;
+      --surface: rgba(255, 255, 255, 0.08);
+      --surface-2: rgba(255, 255, 255, 0.12);
+      --border: rgba(255, 255, 255, 0.22);
+      background:
+        radial-gradient(circle at 18% 12%, var(--accent-glow) 0%, transparent 45%),
+        radial-gradient(circle at 85% 30%, rgba(56, 189, 248, 0.22) 0%, transparent 45%),
+        linear-gradient(160deg, #070b14 0%, #0f172a 55%, #080d1a 100%) !important;
+      background-attachment: fixed !important;
+    }
+
+    /* ViMusic Signature Left Vertical Rail */
+    .vm-shell {
+      display: flex; min-height: calc(100vh - 61px); max-width: 620px; margin: 0 auto;
+    }
+    .vm-rail {
+      position: sticky; top: 61px; align-self: flex-start;
+      width: 56px; flex-shrink: 0;
+      padding: 14px 6px 96px;
+      display: flex; flex-direction: column; align-items: center; gap: 10px;
+      border-right: 1px solid var(--border);
+    }
+    .vm-rail-btn {
+      width: 44px; min-height: 76px; border: 1px solid transparent;
+      border-radius: 18px; background: transparent; color: var(--muted);
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+      cursor: pointer; padding: 8px 2px; transition: background 130ms ease, color 130ms ease, transform 100ms cubic-bezier(0.18, 1.18, 0.32, 1);
+    }
+    .vm-rail-btn span {
+      writing-mode: vertical-rl; transform: rotate(180deg);
+      font-size: 10px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase;
+    }
+    .vm-rail-btn.active {
+      background: var(--accent-soft); color: var(--accent); border-color: var(--border);
+    }
+    .vm-rail-btn:active { transform: scale(0.93); }
+    .vm-content { flex: 1; min-width: 0; padding: 14px 12px 104px; }
+
+    /* Accent Dots Row */
+    .vm-accents {
+      display: flex; align-items: center; gap: 7px; padding: 6px 0 2px;
+    }
+    .vm-dot {
+      width: 18px; height: 18px; border-radius: 50%; border: 2px solid transparent; cursor: pointer;
+      transition: transform 140ms ease;
+    }
+    .vm-dot.active { border-color: #ffffff; transform: scale(1.16); box-shadow: 0 0 0 2px var(--accent-soft); }
+
+    /* Floating bottom mini-bar removed for cleaner full-screen view */
+    .bottom-nav { display: none !important; }
+
+  </style>
+</head>
+<body data-theme="amoled">
+  <!-- TOP HEADER -->
+  <header class="header">
+    <div class="brand">
+      <div class="brand-icon" aria-hidden="true">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></svg>
+      </div>
+      <div>
+        <div class="brand-title">ChargeZ</div>
+        <div id="liveModeSub" class="brand-sub">Battery Alarm &amp; Health</div>
+      </div>
+    </div>
+    <div class="header-actions">
+      <div class="vm-accents" title="ViMusic Dynamic Accent">
+        <button type="button" data-vm-acc="emerald" class="vm-dot active" style="background:#10b981" aria-label="Emerald accent"></button>
+        <button type="button" data-vm-acc="violet" class="vm-dot" style="background:#8b5cf6" aria-label="Violet accent"></button>
+        <button type="button" data-vm-acc="cyan" class="vm-dot" style="background:#06b6d4" aria-label="Cyan accent"></button>
+        <button type="button" data-vm-acc="rose" class="vm-dot" style="background:#f43f5e" aria-label="Rose accent"></button>
+        <button type="button" data-vm-acc="amber" class="vm-dot" style="background:#f59e0b" aria-label="Amber accent"></button>
+      </div>
+      <button id="themeCycleBtn" type="button" class="pill-btn" aria-label="Switch Theme">System</button>
+    </div>
+  </header>
+
+  <div class="vm-shell">
+    <!-- ViMusic Signature Left Vertical Navigation Rail -->
+    <aside class="vm-rail" aria-label="Side navigation">
+      <button type="button" data-nav="monitor" class="vm-rail-btn active" title="Battery Alarm">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect width="16" height="10" x="2" y="7" rx="2"/><line x1="22" x2="22" y1="11" y2="13"/><path d="M11 10 9 12h4l-2 2"/></svg>
+        <span>Alarm</span>
+      </button>
+      <button type="button" data-nav="heat" class="vm-rail-btn" title="Heat List">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4v10.54a4 4 0 1 1-4 0V4a2 2 0 0 1 4 0Z"/></svg>
+        <span>Heat</span>
+      </button>
+      <button type="button" data-nav="issues" class="vm-rail-btn" title="Issues &amp; Hardware">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10"/><path d="M12 8v4"/><path d="M12 16h.01"/></svg>
+        <span>Health</span>
+      </button>
+      <button id="bgGuardBtn" type="button" class="vm-rail-btn" title="Background Guard" style="margin-top:auto;">
+        <span id="bgGuardDot" style="width:9px;height:9px;border-radius:50%;background:#10b981;display:inline-block;"></span>
+        <span id="bgGuardLabel">Guard</span>
+      </button>
+    </aside>
+
+    <main class="vm-content">
+    <!-- ===================================================== -->
+    <!-- TAB 1: BATTERY MONITOR & FULL-CHARGE ALARM            -->
+    <!-- ===================================================== -->
+    <section id="page-monitor" class="page active">
+      <div class="card hero-card">
+        <div class="ring-wrap">
+          <svg class="ring-svg" viewBox="0 0 176 176">
+            <circle class="ring-bg" cx="88" cy="88" r="76" />
+            <circle id="batteryRingFg" class="ring-fg" cx="88" cy="88" r="76" stroke-dasharray="477.52" stroke-dashoffset="114.6" />
+          </svg>
+          <div class="ring-center">
+            <div id="batteryPctText" class="pct-big">76%</div>
+            <div id="batteryStatusChip" class="status-chip">⚡ AC Charging</div>
+          </div>
+        </div>
+
+        <div class="stats-grid">
+          <div class="stat-box">
+            <div class="stat-lbl">Heat</div>
+            <div id="statTemp" class="stat-val">34.2°C</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-lbl">Voltage</div>
+            <div id="statVolt" class="stat-val">4.18 V</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-lbl">Current</div>
+            <div id="statCurrent" class="stat-val">+1850mA</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-lbl">Health</div>
+            <div id="statHealth" class="stat-val" style="color:var(--accent)">Good</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- FULL CHARGE TARGET ALARM CARD -->
+      <div class="card">
+        <div class="card-title-row">
+          <div class="card-title">Full Charge Alarm Target</div>
+          <span id="alarmArmedBadge" class="badge badge-ok">Armed</span>
+        </div>
+
+        <div class="target-row">
+          <span style="font-size:12px;color:var(--muted);font-weight:700;">Ring alarm when battery reaches</span>
+          <span id="targetPctDisplay" class="target-num">80%</span>
+        </div>
+
+        <input id="targetSlider" type="range" min="50" max="100" step="1" value="80" aria-label="Target battery percentage" />
+
+        <div class="chip-row" id="targetChips">
+          <button type="button" data-target="75" class="chip">75%</button>
+          <button type="button" data-target="80" class="chip active">80%</button>
+          <button type="button" data-target="85" class="chip">85%</button>
+          <button type="button" data-target="90" class="chip">90%</button>
+          <button type="button" data-target="95" class="chip">95%</button>
+          <button type="button" data-target="100" class="chip">100%</button>
+        </div>
+
+        <div class="toggle-row">
+          <div>
+            <div class="toggle-title">Full Charge Alarm</div>
+            <div class="toggle-sub">Loud alarm + vibration at selected %</div>
+          </div>
+          <button id="toggleFullAlarm" type="button" class="switch on" role="switch" aria-checked="true" aria-label="Toggle Full Charge Alarm">
+            <span class="switch-knob"></span>
+          </button>
+        </div>
+
+        <div class="toggle-row">
+          <div>
+            <div class="toggle-title">Overheat Warning Alarm (42°C)</div>
+            <div class="toggle-sub">Alert immediately if battery gets too hot</div>
+          </div>
+          <button id="toggleHeatAlarm" type="button" class="switch on" role="switch" aria-checked="true" aria-label="Toggle Overheat Alarm">
+            <span class="switch-knob"></span>
+          </button>
+        </div>
+
+        <div class="toggle-row">
+          <div>
+            <div class="toggle-title">Low Battery Alert (20%)</div>
+            <div class="toggle-sub">Remind to plug in before deep discharge</div>
+          </div>
+          <button id="toggleLowAlarm" type="button" class="switch" role="switch" aria-checked="false" aria-label="Toggle Low Battery Alarm">
+            <span class="switch-knob"></span>
+          </button>
+        </div>
+
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px;">
+          <button id="testAlarmBtn" type="button" class="btn-primary">Test Alarm Sound</button>
+          <button id="logSnapshotBtn" type="button" class="btn-soft">Log Temp Now</button>
+        </div>
+      </div>
+
+      <!-- CUSTOM ALARM TONE (STORAGE) & EXTRA ALERT OPTIONS -->
+      <div class="card">
+        <div class="card-title-row">
+          <div class="card-title">Alarm Tone &amp; Extra Alerts</div>
+          <span id="toneStatusBadge" class="badge badge-ok">Default</span>
+        </div>
+
+        <div style="font-size:11px;color:var(--muted);font-weight:600;margin-bottom:10px;">
+          Pick separate local audio files (MP3, WAV, M4A, OGG, AAC, FLAC) for each alert:
+        </div>
+        <input id="webAudioToneInput" type="file" accept="audio/*,.mp3,.wav,.m4a,.ogg,.aac,.flac" style="display:none;" />
+
+        <!-- Slot 1: Full Charge Alarm Tone -->
+        <div style="background:var(--surface-2);border:1px solid var(--border);border-radius:14px;padding:11px;margin-bottom:9px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+            <span style="font-size:11px;color:var(--accent);font-weight:800;text-transform:uppercase;">⚡ Charge Full Tone</span>
+            <button type="button" data-test-slot="full" class="btn-soft" style="padding:4px 9px;font-size:11px;">Test</button>
+          </div>
+          <div id="toneName_full" style="font-size:12px;font-weight:800;margin-top:4px;word-break:break-word;">Default System Alarm</div>
+          <div style="display:flex;gap:7px;margin-top:8px;">
+            <button type="button" data-pick-slot="full" class="btn-primary" style="flex:1;padding:8px 10px;font-size:11px;">Choose Audio</button>
+            <button type="button" data-reset-slot="full" class="btn-soft" style="padding:8px 10px;font-size:11px;">Default</button>
+          </div>
+        </div>
+
+        <!-- Slot 2: Battery Temp / Overheat Alarm Tone -->
+        <div style="background:var(--surface-2);border:1px solid var(--border);border-radius:14px;padding:11px;margin-bottom:9px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+            <span style="font-size:11px;color:var(--danger);font-weight:800;text-transform:uppercase;">🔥 Battery Heat / Temp Tone</span>
+            <button type="button" data-test-slot="heat" class="btn-soft" style="padding:4px 9px;font-size:11px;">Test</button>
+          </div>
+          <div id="toneName_heat" style="font-size:12px;font-weight:800;margin-top:4px;word-break:break-word;">Default System Alarm</div>
+          <div style="display:flex;gap:7px;margin-top:8px;">
+            <button type="button" data-pick-slot="heat" class="btn-primary" style="flex:1;padding:8px 10px;font-size:11px;">Choose Audio</button>
+            <button type="button" data-reset-slot="heat" class="btn-soft" style="padding:8px 10px;font-size:11px;">Default</button>
+          </div>
+        </div>
+
+        <!-- Slot 3: Low Battery Alarm Tone -->
+        <div style="background:var(--surface-2);border:1px solid var(--border);border-radius:14px;padding:11px;margin-bottom:12px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+            <span style="font-size:11px;color:var(--warn);font-weight:800;text-transform:uppercase;">🔋 Low Battery Tone</span>
+            <button type="button" data-test-slot="low" class="btn-soft" style="padding:4px 9px;font-size:11px;">Test</button>
+          </div>
+          <div id="toneName_low" style="font-size:12px;font-weight:800;margin-top:4px;word-break:break-word;">Default System Alarm</div>
+          <div style="display:flex;gap:7px;margin-top:8px;">
+            <button type="button" data-pick-slot="low" class="btn-primary" style="flex:1;padding:8px 10px;font-size:11px;">Choose Audio</button>
+            <button type="button" data-reset-slot="low" class="btn-soft" style="padding:8px 10px;font-size:11px;">Default</button>
+          </div>
+        </div>
+
+        <!-- Alert Mode -->
+        <div style="font-size:11px;color:var(--muted);font-weight:700;margin-bottom:6px;">Alert Mode</div>
+        <div class="chip-row" id="alertModeChips" style="margin-bottom:12px;">
+          <button type="button" data-amode="sound_vibrate" class="chip active">Sound + Vibrate</button>
+          <button type="button" data-amode="sound_only" class="chip">Sound Only</button>
+          <button type="button" data-amode="vibrate_only" class="chip">Vibrate Only</button>
+        </div>
+
+        <!-- Alarm Volume -->
+        <div style="display:flex;justify-content:space-between;font-size:12px;font-weight:700;margin-bottom:2px;">
+          <span style="color:var(--muted);">Alarm Volume</span>
+          <span id="alarmVolVal" style="color:var(--accent);">90%</span>
+        </div>
+        <input id="alarmVolSlider" type="range" min="20" max="100" step="5" value="90" aria-label="Alarm volume" />
+
+        <!-- Extra Alert Toggles -->
+        <div class="toggle-row">
+          <div>
+            <div class="toggle-title">Voice Announcement</div>
+            <div class="toggle-sub">Speaks battery % &amp; unplug reminder aloud</div>
+          </div>
+          <button id="toggleVoiceAlert" type="button" class="switch on" role="switch" aria-checked="true" aria-label="Toggle Voice Alert">
+            <span class="switch-knob"></span>
+          </button>
+        </div>
+
+        <div class="toggle-row">
+          <div>
+            <div class="toggle-title">Auto-Stop on Unplug</div>
+            <div class="toggle-sub">Silences alarm instantly when cable is removed</div>
+          </div>
+          <button id="toggleAutoStopUnplug" type="button" class="switch on" role="switch" aria-checked="true" aria-label="Toggle Auto Stop on Unplug">
+            <span class="switch-knob"></span>
+          </button>
+        </div>
+
+        <div class="toggle-row">
+          <div>
+            <div class="toggle-title">Auto-Open App on Charger Plug-in</div>
+            <div class="toggle-sub">Launches ChargeZ automatically when plugged in</div>
+          </div>
+          <button id="toggleAutoOpenPlug" type="button" class="switch on" role="switch" aria-checked="true" aria-label="Toggle Auto Open on Charger Plug-in">
+            <span class="switch-knob"></span>
+          </button>
+        </div>
+      </div>
+
+      <!-- PREVIEW SIMULATOR (Hidden automatically inside Android APK) -->
+      <div id="previewSimCard" class="card">
+        <div class="card-title-row">
+          <div class="card-title">Preview Simulator (Web Only)</div>
+          <span class="badge badge-warn">Demo Mode</span>
+        </div>
+        <div style="font-size:11px;color:var(--muted);line-height:1.45;">
+          Inside the Android APK, ChargeZ reads your phone's real hardware sensors automatically. Test triggers here:
+        </div>
+        <div class="demo-bar">
+          <button id="simHitTargetBtn" type="button" class="btn-soft">Hit Target %</button>
+          <button id="simHeatSpikeBtn" type="button" class="btn-soft">Simulate 43.5°C Heat</button>
+          <button id="simSlowChargeBtn" type="button" class="btn-soft">Slow Cable Issue</button>
+          <button id="simResetBtn" type="button" class="btn-soft">Normal 76%</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================== -->
+    <!-- TAB 2: BATTERY HEAT LIST & THERMAL LOG                -->
+    <!-- ===================================================== -->
+    <section id="page-heat" class="page">
+      <div class="card">
+        <div class="card-title-row">
+          <div class="card-title">Live Thermal Monitor</div>
+          <span id="thermalStatusBadge" class="badge badge-ok">Normal</span>
+        </div>
+        <div style="display:flex;align-items:baseline;justify-content:space-between;">
+          <div id="heatBigTemp" style="font-size:38px;font-weight:900;font-variant-numeric:tabular-nums;">34.2°C</div>
+          <div style="text-align:right;font-size:11px;color:var(--muted);font-weight:700;">
+            <div>Peak: <strong id="heatPeakVal" style="color:var(--text)">34.2°C</strong></div>
+            <div>Avg: <strong id="heatAvgVal" style="color:var(--text)">34.2°C</strong></div>
+          </div>
+        </div>
+        <div class="heat-bar-wrap">
+          <div id="heatBarFill" class="heat-bar" style="width:45%;background:var(--accent);"></div>
+        </div>
+        <div style="display:flex;justify-content:space-between;font-size:10px;font-weight:700;color:var(--muted);">
+          <span>25°C Cool</span>
+          <span>35°C Normal</span>
+          <span>40°C Warm</span>
+          <span>45°C+ Hot</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title-row">
+          <div class="card-title">Battery Percentage &amp; Heat List</div>
+          <button id="clearHeatLogBtn" type="button" class="btn-soft" style="padding:5px 10px;font-size:11px;">Clear</button>
+        </div>
+        <div id="heatHistoryList"></div>
+      </div>
+    </section>
+
+    <!-- ===================================================== -->
+    <!-- TAB 3: BATTERY PARAMETER ISSUES & HARDWARE SPECS      -->
+    <!-- ===================================================== -->
+    <section id="page-issues" class="page">
+      <!-- HYPER-ULTRA AUTO HARDWARE OPTIMIZER -->
+      <div class="card">
+        <div class="card-title-row">
+          <div class="card-title">Hyper-Ultra Hardware Engine</div>
+          <span id="perfTierBadge" class="perf-pill">AUTO · ULTRA</span>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-bottom:12px;">
+          <div class="stat-box" style="text-align:left;padding:10px;">
+            <div class="stat-lbl">Device Model</div>
+            <div id="hwModelVal" class="stat-val" style="font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Auto Detecting...</div>
+          </div>
+          <div class="stat-box" style="text-align:left;padding:10px;">
+            <div class="stat-lbl">Display &amp; CPU</div>
+            <div id="hwCpuHzVal" class="stat-val" style="font-size:12px;">60Hz · 8 Cores</div>
+          </div>
+          <div class="stat-box" style="text-align:left;padding:10px;">
+            <div class="stat-lbl">Memory (RAM)</div>
+            <div id="hwRamVal" class="stat-val" style="font-size:12px;">Auto Profiled</div>
+          </div>
+          <div class="stat-box" style="text-align:left;padding:10px;">
+            <div class="stat-lbl">OEM Guard</div>
+            <div id="hwOemExemptVal" class="stat-val" style="font-size:12px;color:var(--accent);">Protected</div>
+          </div>
+        </div>
+
+        <div style="font-size:11px;color:var(--muted);font-weight:700;margin-bottom:6px;">Optimization Profile (Auto-Adapts to Any Mobile)</div>
+        <div class="chip-row" id="perfModeChips" style="margin-bottom:10px;">
+          <button type="button" data-perf-opt="auto" class="chip active">Auto</button>
+          <button type="button" data-perf-opt="ultra" class="chip">Ultra</button>
+          <button type="button" data-perf-opt="balanced" class="chip">Balanced</button>
+          <button type="button" data-perf-opt="lite" class="chip">Lite</button>
+        </div>
+
+        <button id="oemKeepAliveBtn" type="button" class="btn-soft" style="width:100%;display:flex;align-items:center;justify-content:center;gap:6px;">
+          <span>Bypass OEM Battery Kill (Keep Alarm Alive)</span>
+        </button>
+      </div>
+      <div class="card">
+        <div class="card-title-row">
+          <div class="card-title">Parameter Issue Scanner</div>
+          <span id="issueCountBadge" class="badge badge-ok">All Healthy</span>
+        </div>
+        <div id="issuesList"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-title-row">
+          <div class="card-title">All Battery Parameters</div>
+          <span id="powerWattBadge" class="badge badge-ok">7.7 W</span>
+        </div>
+        <div id="paramsTable"></div>
+      </div>
+
+      <!-- APP CREDITS -->
+      <div class="card credits-card">
+        <div style="font-size:10px;font-weight:800;letter-spacing:0.14em;text-transform:uppercase;color:var(--muted);">Built By</div>
+        <div class="credits-author">Z I N D H A</div>
+        <div class="param-row">
+          <span style="color:var(--muted);font-weight:600;">Used Model</span>
+          <strong>Gemini Neon Ai</strong>
+        </div>
+        <div class="param-row">
+          <span style="color:var(--muted);font-weight:600;">How to Build</span>
+          <strong>GitHub Workflow</strong>
+        </div>
+      </div>
+    </section>
+    </main>
+  </div>
+
+  <!-- BOTTOM NAVIGATION -->
+  <nav class="bottom-nav" aria-label="Bottom navigation">
+    <button type="button" data-nav="monitor" class="nav-btn active">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect width="16" height="10" x="2" y="7" rx="2"/><line x1="22" x2="22" y1="11" y2="13"/><path d="M11 10 9 12h4l-2 2"/></svg>
+      <span>Alarm</span>
+    </button>
+    <button type="button" data-nav="heat" class="nav-btn">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4v10.54a4 4 0 1 1-4 0V4a2 2 0 0 1 4 0Z"/></svg>
+      <span>Heat List</span>
+    </button>
+    <button type="button" data-nav="issues" class="nav-btn">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10"/><path d="M12 8v4"/><path d="M12 16h.01"/></svg>
+      <span>Issues</span>
+    </button>
+  </nav>
+
+  <!-- FULL-SCREEN ALARM OVERLAY -->
+  <div id="alarmOverlay" class="alarm-overlay" role="dialog" aria-modal="true">
+    <div id="alarmPulseCircle" class="alarm-pulse">
+      <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></svg>
+    </div>
+    <h2 id="alarmTitle" style="margin:0;font-size:26px;font-weight:900;">Battery Reached 80%!</h2>
+    <p id="alarmSubtitle" style="margin:10px 0 26px;font-size:14px;color:#cbd5e1;max-width:300px;">Unplug your charger now to keep your battery healthy and cool.</p>
+    <button id="stopAlarmBtn" type="button" class="btn-primary" style="max-width:260px;padding:15px 20px;font-size:15px;">
+      Stop Alarm
+    </button>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script>
+    (function () {
+      const CONFIG_KEY = 'chargez_config_v1';
+      const LOG_KEY = 'chargez_heat_log_v1';
+      const THEMES = ['system', 'amoled', 'dark', 'liquid-glass', 'light'];
+
+      let config = {
+        targetPct: 80,
+        fullAlarm: true,
+        heatAlarm: true,
+        lowAlarm: false,
+        heatLimit: 42,
+        lowLimit: 20,
+        theme: 'system',
+        bgGuard: true,
+        tones: { full: 'Default System Alarm', heat: 'Default System Alarm', low: 'Default System Alarm' },
+        alertMode: 'sound_vibrate',
+        alarmVolume: 90,
+        voiceAlert: true,
+        autoStopUnplug: true,
+        autoOpenOnPlug: true,
+        perfMode: 'auto',
+        accent: 'emerald'
+      };
+      try {
+        const saved = JSON.parse(localStorage.getItem(CONFIG_KEY) || 'null');
+        if (saved && typeof saved === 'object') config = { ...config, ...saved };
+      } catch (e) {}
+
+      let heatLog = [];
+      try {
+        const savedLog = JSON.parse(localStorage.getItem(LOG_KEY) || '[]');
+        if (Array.isArray(savedLog)) heatLog = savedLog;
+      } catch (e) {}
+
+      let battery = {
+        level: 76,
+        temperature: 34.2,
+        voltageMv: 4180,
+        currentMa: 1850,
+        isCharging: true,
+        plugged: 'AC Fast Charge',
+        health: 'Good',
+        technology: 'Li-ion',
+        status: 'Charging',
+        isNative: false
+      };
+
+      let alarmRinging = false;
+      let lastFullAlarmLevel = -1;
+      let lastHeatAlarmTime = 0;
+      let audioCtx = null;
+      let beepTimer = null;
+
+      function saveConfig() {
+        try { localStorage.setItem(CONFIG_KEY, JSON.stringify(config)); } catch (e) {}
+        syncConfigToAndroid();
+      }
+      function saveLog() {
+        try { localStorage.setItem(LOG_KEY, JSON.stringify(heatLog.slice(0, 60))); } catch (e) {}
+      }
+
+      function syncConfigToAndroid() {
+        if (window.AndroidBatteryBridge && typeof window.AndroidBatteryBridge.updateAlarmSettings === 'function') {
+          window.AndroidBatteryBridge.updateAlarmSettings(
+            config.targetPct,
+            config.fullAlarm,
+            config.heatAlarm,
+            config.heatLimit,
+            config.lowAlarm,
+            config.lowLimit,
+            config.alertMode,
+            config.alarmVolume,
+            config.voiceAlert,
+            config.autoStopUnplug,
+            config.autoOpenOnPlug
+          );
+        }
+      }
+
+      function showToast(msg) {
+        const t = document.getElementById('toast');
+        t.textContent = msg;
+        t.classList.add('show');
+        clearTimeout(window.__czToastTimer);
+        window.__czToastTimer = setTimeout(() => t.classList.remove('show'), 2200);
+      }
+
+      const systemDarkQuery = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+      function applyTheme(theme) {
+        const valid = THEMES.includes(theme) ? theme : 'system';
+        config.theme = valid;
+        let resolved = valid;
+        if (valid === 'system') {
+          resolved = (systemDarkQuery && !systemDarkQuery.matches) ? 'light' : 'dark';
+        }
+        document.body.setAttribute('data-theme', resolved);
+        const labels = { system: 'System', amoled: 'AMOLED', dark: 'Dark', 'liquid-glass': 'Glass', light: 'Light' };
+        document.getElementById('themeCycleBtn').textContent = labels[valid] || 'System';
+        saveConfig();
+      }
+      if (systemDarkQuery && systemDarkQuery.addEventListener) {
+        systemDarkQuery.addEventListener('change', () => {
+          if (config.theme === 'system') applyTheme('system');
+        });
+      }
+
+      function getThermalMeta(temp) {
+        if (temp >= 42) return { label: 'Overheat', cls: 'badge-hot', color: '#f43f5e' };
+        if (temp >= 38) return { label: 'Warm', cls: 'badge-warn', color: '#f59e0b' };
+        if (temp >= 32) return { label: 'Normal', cls: 'badge-ok', color: '#10b981' };
+        return { label: 'Cool', cls: 'badge-ok', color: '#06b6d4' };
+      }
+
+      function logReading(force = false) {
+        const now = Date.now();
+        if (!force && heatLog.length > 0 && (now - heatLog[0].ts < 60000) && Math.abs(heatLog[0].temp - battery.temperature) < 0.6 && heatLog[0].level === battery.level) {
+          return;
+        }
+        const d = new Date();
+        const timeStr = d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true });
+        heatLog.unshift({
+          ts: now,
+          time: timeStr,
+          level: battery.level,
+          temp: Number(battery.temperature.toFixed(1)),
+          volt: Number((battery.voltageMv / 1000).toFixed(2)),
+          currentMa: Math.round(battery.currentMa),
+          charging: battery.isCharging
+        });
+        if (heatLog.length > 60) heatLog.length = 60;
+        saveLog();
+      }
+
+      // Web Audio fallback chime (for Canvas/browser preview)
+      function startWebBeep() {
+        try {
+          audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+          const beep = () => {
+            if (!alarmRinging) return;
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(880, audioCtx.currentTime);
+            osc.frequency.exponentialRampToValueAtTime(1320, audioCtx.currentTime + 0.22);
+            gain.gain.setValueAtTime(0.22, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.45);
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start();
+            osc.stop(audioCtx.currentTime + 0.46);
+          };
+          beep();
+          beepTimer = setInterval(beep, 900);
+        } catch (e) {}
+      }
+
+      const webCustomAudioUrls = { full: '', heat: '', low: '' };
+      let activePickSlot = 'full';
+      let webAudioPlayer = null;
+
+      function triggerAlarm(title, subtitle, isHot = false, alarmType = 'full') {
+        alarmRinging = true;
+        document.getElementById('alarmTitle').textContent = title;
+        document.getElementById('alarmSubtitle').textContent = subtitle;
+        document.getElementById('alarmPulseCircle').classList.toggle('hot', isHot);
+        document.getElementById('alarmOverlay').classList.add('show');
+
+        if (window.AndroidBatteryBridge && typeof window.AndroidBatteryBridge.startNativeAlarm === 'function') {
+          window.AndroidBatteryBridge.startNativeAlarm(title, subtitle, alarmType);
+        } else {
+          if (config.alertMode !== 'vibrate_only') {
+            const slotUrl = webCustomAudioUrls[alarmType] || '';
+            if (slotUrl) {
+              try {
+                if (webAudioPlayer) webAudioPlayer.pause();
+                webAudioPlayer = new Audio(slotUrl);
+                webAudioPlayer.loop = true;
+                webAudioPlayer.volume = Math.max(0.2, Math.min(1, config.alarmVolume / 100));
+                webAudioPlayer.play().catch(() => startWebBeep());
+              } catch (e) { startWebBeep(); }
+            } else {
+              startWebBeep();
+            }
+          }
+          if (config.voiceAlert && 'speechSynthesis' in window) {
+            try {
+              const utter = new SpeechSynthesisUtterance(title + '. ' + subtitle);
+              window.speechSynthesis.cancel();
+              window.speechSynthesis.speak(utter);
+            } catch (e) {}
+          }
+        }
+      }
+
+      function stopAlarm() {
+        alarmRinging = false;
+        document.getElementById('alarmOverlay').classList.remove('show');
+        clearInterval(beepTimer);
+        if (webAudioPlayer) { try { webAudioPlayer.pause(); webAudioPlayer.currentTime = 0; } catch (e) {} }
+        if ('speechSynthesis' in window) { try { window.speechSynthesis.cancel(); } catch (e) {} }
+        if (window.AndroidBatteryBridge && typeof window.AndroidBatteryBridge.stopNativeAlarm === 'function') {
+          window.AndroidBatteryBridge.stopNativeAlarm();
+        }
+        showToast('Alarm stopped');
+      }
+
+      function checkAlarmTriggers() {
+        if (alarmRinging) {
+          if (config.autoStopUnplug && !battery.isCharging) {
+            stopAlarm();
+          }
+          return;
+        }
+        if (config.fullAlarm && battery.isCharging && battery.level >= config.targetPct && lastFullAlarmLevel !== config.targetPct) {
+          lastFullAlarmLevel = config.targetPct;
+          triggerAlarm(`Battery Reached ${battery.level}%!`, `Your selected ${config.targetPct}% charge limit is complete. Unplug your charger now.`, false, 'full');
+          return;
+        }
+        if (!battery.isCharging || battery.level < config.targetPct) {
+          lastFullAlarmLevel = -1;
+        }
+        if (config.heatAlarm && battery.temperature >= config.heatLimit && (Date.now() - lastHeatAlarmTime > 180000)) {
+          lastHeatAlarmTime = Date.now();
+          triggerAlarm(`Overheat Warning: ${battery.temperature.toFixed(1)}°C`, 'Battery temperature is too high. Remove case and stop heavy apps or unplug charger.', true, 'heat');
+          return;
+        }
+        if (config.lowAlarm && !battery.isCharging && battery.level <= config.lowLimit) {
+          triggerAlarm(`Low Battery: ${battery.level}%`, `Plug in your charger soon to avoid deep battery discharge.`, true, 'low');
+        }
+      }
+
+      function computeIssues() {
+        const issues = [];
+        if (battery.temperature >= 42) {
+          issues.push({ severity: 'hot', title: `High Battery Heat (${battery.temperature.toFixed(1)}°C)`, desc: 'Overheating speeds up cell wear. Remove thick cover, avoid gaming while charging, and cool the phone.' });
+        } else if (battery.temperature >= 38) {
+          issues.push({ severity: 'warn', title: `Warm Temperature (${battery.temperature.toFixed(1)}°C)`, desc: 'Slightly elevated heat. Keep the phone off beds/pillows while charging.' });
+        }
+
+        const v = battery.voltageMv / 1000;
+        if (v > 4.45) {
+          issues.push({ severity: 'hot', title: `High Voltage Alert (${v.toFixed(2)} V)`, desc: 'Voltage is above safe Li-ion range. Check your adapter or switch to an original charger.' });
+        } else if (v > 0 && v < 3.55) {
+          issues.push({ severity: 'warn', title: `Low Cell Voltage (${v.toFixed(2)} V)`, desc: 'Cell voltage is low — recharge soon to protect long-term capacity.' });
+        }
+
+        if (battery.isCharging && battery.currentMa > 0 && battery.currentMa < 500 && battery.level < 92) {
+          issues.push({ severity: 'warn', title: `Slow Charging Detected (+${Math.round(battery.currentMa)} mA)`, desc: 'Current draw is unusually low. Inspect your USB cable, clean the charging port, or try another adapter.' });
+        }
+
+        if (battery.health && battery.health !== 'Good') {
+          issues.push({ severity: 'hot', title: `Hardware Health: ${battery.health}`, desc: 'Android reported a non-optimal battery health state. Consider a battery health check.' });
+        }
+
+        if (battery.isCharging && battery.level >= 95 && config.targetPct >= 95) {
+          issues.push({ severity: 'warn', title: 'Frequent 100% Charging Wear', desc: 'Setting your ChargeZ alarm to 80%–85% can double long-term battery cycle life.' });
+        }
+        return issues;
+      }
+
+      function renderAll() {
+        // 1. Ring & Hero
+        const pct = Math.max(0, Math.min(100, Math.round(battery.level)));
+        const circ = 477.52;
+        const offset = circ - (circ * pct / 100);
+        const ring = document.getElementById('batteryRingFg');
+        ring.style.strokeDashoffset = offset.toFixed(2);
+
+        const thermal = getThermalMeta(battery.temperature);
+        const ringColor = battery.temperature >= 42 ? '#f43f5e' : (pct <= 20 ? '#f59e0b' : 'var(--accent)');
+        ring.style.stroke = ringColor;
+
+        document.getElementById('batteryPctText').textContent = pct + '%';
+        const chip = document.getElementById('batteryStatusChip');
+        chip.textContent = battery.isCharging ? `⚡ ${battery.plugged}` : `🔋 Discharging`;
+        chip.className = 'status-chip' + (battery.temperature >= 42 ? ' hot' : (pct <= 20 ? ' warn' : ''));
+
+        document.getElementById('statTemp').textContent = battery.temperature.toFixed(1) + '°C';
+        document.getElementById('statTemp').style.color = thermal.color;
+        document.getElementById('statVolt').textContent = (battery.voltageMv / 1000).toFixed(2) + ' V';
+        const maSign = battery.currentMa > 0 ? '+' : '';
+        document.getElementById('statCurrent').textContent = `${maSign}${Math.round(battery.currentMa)}mA`;
+        document.getElementById('statHealth').textContent = battery.health;
+        document.getElementById('statHealth').style.color = battery.health === 'Good' ? 'var(--accent)' : 'var(--danger)';
+
+        // 2. Alarm Settings
+        document.getElementById('targetPctDisplay').textContent = config.targetPct + '%';
+        document.getElementById('targetSlider').value = config.targetPct;
+        document.querySelectorAll('#targetChips .chip').forEach(c => {
+          c.classList.toggle('active', Number(c.dataset.target) === config.targetPct);
+        });
+        document.getElementById('toggleFullAlarm').classList.toggle('on', config.fullAlarm);
+        document.getElementById('toggleHeatAlarm').classList.toggle('on', config.heatAlarm);
+        document.getElementById('toggleLowAlarm').classList.toggle('on', config.lowAlarm);
+        if (!config.tones) config.tones = { full: 'Default System Alarm', heat: 'Default System Alarm', low: 'Default System Alarm' };
+        let customCount = 0;
+        ['full', 'heat', 'low'].forEach(slot => {
+          const nm = config.tones[slot] || 'Default System Alarm';
+          const el = document.getElementById('toneName_' + slot);
+          if (el) el.textContent = nm;
+          if (nm !== 'Default System Alarm') customCount++;
+        });
+        const tStat = document.getElementById('toneStatusBadge');
+        if (tStat) tStat.textContent = customCount > 0 ? `${customCount} Custom` : 'Default';
+        document.querySelectorAll('#alertModeChips .chip').forEach(c => {
+          c.classList.toggle('active', c.dataset.amode === config.alertMode);
+        });
+        document.getElementById('alarmVolSlider').value = config.alarmVolume;
+        document.getElementById('alarmVolVal').textContent = config.alarmVolume + '%';
+        document.getElementById('toggleVoiceAlert').classList.toggle('on', config.voiceAlert);
+        document.getElementById('toggleAutoStopUnplug').classList.toggle('on', config.autoStopUnplug);
+        document.getElementById('toggleAutoOpenPlug').classList.toggle('on', config.autoOpenOnPlug);
+
+        const armed = document.getElementById('alarmArmedBadge');
+        armed.textContent = config.fullAlarm ? `Armed @ ${config.targetPct}%` : 'Paused';
+        armed.className = 'badge ' + (config.fullAlarm ? 'badge-ok' : 'badge-warn');
+
+        document.getElementById('previewSimCard').style.display = battery.isNative ? 'none' : 'block';
+        document.getElementById('liveModeSub').textContent = battery.isNative ? 'Live Android Hardware' : 'Interactive Preview';
+
+        // 3. Heat Tab
+        document.getElementById('heatBigTemp').textContent = battery.temperature.toFixed(1) + '°C';
+        document.getElementById('heatBigTemp').style.color = thermal.color;
+        const tBadge = document.getElementById('thermalStatusBadge');
+        tBadge.textContent = thermal.label;
+        tBadge.className = 'badge ' + thermal.cls;
+        const barPct = Math.max(8, Math.min(100, ((battery.temperature - 22) / 26) * 100));
+        const bar = document.getElementById('heatBarFill');
+        bar.style.width = barPct + '%';
+        bar.style.background = thermal.color;
+
+        const temps = heatLog.length ? heatLog.map(x => x.temp) : [battery.temperature];
+        document.getElementById('heatPeakVal').textContent = Math.max(...temps).toFixed(1) + '°C';
+        document.getElementById('heatAvgVal').textContent = (temps.reduce((a, b) => a + b, 0) / temps.length).toFixed(1) + '°C';
+
+        const logWrap = document.getElementById('heatHistoryList');
+        if (heatLog.length === 0) {
+          logWrap.innerHTML = `<div style="text-align:center;padding:18px;font-size:12px;color:var(--muted);">No heat readings logged yet. Tap "Log Temp Now" or charge your phone.</div>`;
+        } else {
+          logWrap.innerHTML = heatLog.slice(0, 25).map(item => {
+            const tm = getThermalMeta(item.temp);
+            return `
+              <div class="log-item">
+                <div>
+                  <div style="font-size:13px;font-weight:800;">${item.level}% · ${item.temp.toFixed(1)}°C</div>
+                  <div style="font-size:11px;color:var(--muted);margin-top:2px;">${item.time} · ${item.volt}V · ${item.charging ? 'Charging' : 'On Battery'}</div>
+                </div>
+                <span class="badge ${tm.cls}">${tm.label}</span>
+              </div>
+            `;
+          }).join('');
+        }
+
+        // 4. Issues & All Parameters Tab
+        const issues = computeIssues();
+        const iBadge = document.getElementById('issueCountBadge');
+        if (issues.length === 0) {
+          iBadge.textContent = 'All Healthy';
+          iBadge.className = 'badge badge-ok';
+          document.getElementById('issuesList').innerHTML = `
+            <div class="issue-item">
+              <div>
+                <div style="font-size:13px;font-weight:800;color:var(--accent);">No Battery Parameter Issues</div>
+                <div style="font-size:11px;color:var(--muted);margin-top:3px;">Temperature, voltage, current, and cell health are all within safe limits.</div>
+              </div>
+              <span class="badge badge-ok">OK</span>
+            </div>
+          `;
+        } else {
+          iBadge.textContent = `${issues.length} Issue${issues.length > 1 ? 's' : ''}`;
+          iBadge.className = 'badge ' + (issues.some(x => x.severity === 'hot') ? 'badge-hot' : 'badge-warn');
+          document.getElementById('issuesList').innerHTML = issues.map(is => `
+            <div class="issue-item" style="align-items:flex-start;">
+              <div>
+                <div style="font-size:13px;font-weight:800;">${is.title}</div>
+                <div style="font-size:11px;color:var(--muted);margin-top:3px;line-height:1.4;">${is.desc}</div>
+              </div>
+              <span class="badge ${is.severity === 'hot' ? 'badge-hot' : 'badge-warn'}">${is.severity === 'hot' ? 'Alert' : 'Warn'}</span>
+            </div>
+          `).join('');
+        }
+
+        const watts = Math.abs((battery.voltageMv / 1000) * (battery.currentMa / 1000));
+        document.getElementById('powerWattBadge').textContent = watts.toFixed(1) + ' W';
+
+        const params = [
+          ['Battery Level', `${pct}%`],
+          ['Status', battery.status],
+          ['Power Source', battery.plugged],
+          ['Temperature', `${battery.temperature.toFixed(1)}°C (${thermal.label})`],
+          ['Voltage', `${(battery.voltageMv / 1000).toFixed(3)} V (${battery.voltageMv} mV)`],
+          ['Live Current', `${maSign}${Math.round(battery.currentMa)} mA`],
+          ['Estimated Power', `${watts.toFixed(2)} W`],
+          ['Battery Health', battery.health],
+          ['Technology', battery.technology || 'Li-ion']
+        ];
+        document.getElementById('paramsTable').innerHTML = params.map(([k, v]) => `
+          <div class="param-row">
+            <span style="color:var(--muted);font-weight:600;">${k}</span>
+            <strong style="font-variant-numeric:tabular-nums;">${v}</strong>
+          </div>
+        `).join('');
+      }
+
+      // Native Android Battery Bridge Callback
+      window.onNativeTileSync = function (enabled) {
+        if (typeof enabled === 'boolean' && config.fullAlarm !== enabled) {
+          config.fullAlarm = enabled;
+          saveConfig();
+          renderAll();
+        }
+      };
+
+      window.onNativeBatteryUpdate = function (jsonStr) {
+        try {
+          const data = typeof jsonStr === 'string' ? JSON.parse(jsonStr) : jsonStr;
+          if (!data) return;
+          battery = { ...battery, ...data, isNative: true };
+          logReading(false);
+          renderAll();
+          checkAlarmTriggers();
+        } catch (e) {}
+      };
+
+      // Event Listeners
+      function applyAccent(acc) {
+        const val = acc || 'emerald';
+        config.accent = val;
+        document.body.setAttribute('data-accent', val);
+        document.querySelectorAll('.vm-dot').forEach(d => d.classList.toggle('active', d.dataset.vmAcc === val));
+        saveConfig();
+      }
+      document.querySelectorAll('.vm-dot').forEach(d => {
+        d.addEventListener('click', () => {
+          applyAccent(d.dataset.vmAcc);
+          showToast('Accent: ' + d.dataset.vmAcc.toUpperCase());
+        });
+      });
+
+      document.querySelectorAll('.nav-btn, .vm-rail-btn[data-nav]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const target = btn.dataset.nav;
+          document.querySelectorAll('.nav-btn, .vm-rail-btn[data-nav]').forEach(b => b.classList.toggle('active', b.dataset.nav === target));
+          document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+          document.getElementById('page-' + target).classList.add('active');
+        });
+      });
+
+      applyAccent(config.accent || 'emerald');
+
+      document.getElementById('targetSlider').addEventListener('input', e => {
+        config.targetPct = Number(e.target.value);
+        lastFullAlarmLevel = -1;
+        saveConfig();
+        renderAll();
+      });
+
+      document.querySelectorAll('#targetChips .chip').forEach(c => {
+        c.addEventListener('click', () => {
+          config.targetPct = Number(c.dataset.target);
+          lastFullAlarmLevel = -1;
+          saveConfig();
+          renderAll();
+          showToast(`Charge alarm set to ${config.targetPct}%`);
+        });
+      });
+
+      document.getElementById('toggleFullAlarm').addEventListener('click', () => {
+        config.fullAlarm = !config.fullAlarm;
+        saveConfig();
+        renderAll();
+        showToast(config.fullAlarm ? `Alarm armed for ${config.targetPct}%` : 'Full charge alarm paused');
+      });
+
+      document.getElementById('toggleHeatAlarm').addEventListener('click', () => {
+        config.heatAlarm = !config.heatAlarm;
+        saveConfig();
+        renderAll();
+      });
+
+      document.getElementById('toggleLowAlarm').addEventListener('click', () => {
+        config.lowAlarm = !config.lowAlarm;
+        saveConfig();
+        renderAll();
+      });
+
+      document.getElementById('testAlarmBtn').addEventListener('click', () => {
+        triggerAlarm(`Test Charge Full (${config.targetPct}%)`, 'Playing your selected Full Charge alarm tone.', false, 'full');
+      });
+      document.getElementById('stopAlarmBtn').addEventListener('click', stopAlarm);
+
+      document.getElementById('logSnapshotBtn').addEventListener('click', () => {
+        logReading(true);
+        renderAll();
+        showToast('Logged current % and heat');
+      });
+
+      document.getElementById('clearHeatLogBtn').addEventListener('click', () => {
+        heatLog = [];
+        saveLog();
+        renderAll();
+        showToast('Heat history cleared');
+      });
+
+      document.getElementById('themeCycleBtn').addEventListener('click', () => {
+        const next = THEMES[(THEMES.indexOf(config.theme) + 1) % THEMES.length];
+        applyTheme(next);
+      });
+
+      document.getElementById('bgGuardBtn').addEventListener('click', () => {
+        config.bgGuard = !config.bgGuard;
+        document.getElementById('bgGuardDot').style.background = config.bgGuard ? '#10b981' : '#64748b';
+        document.getElementById('bgGuardLabel').textContent = config.bgGuard ? 'Guard' : 'Off';
+        saveConfig();
+        if (window.AndroidBatteryBridge && typeof window.AndroidBatteryBridge.setBackgroundGuard === 'function') {
+          window.AndroidBatteryBridge.setBackgroundGuard(config.bgGuard);
+        }
+        showToast(config.bgGuard ? 'Background Monitor ON' : 'Background Monitor OFF');
+      });
+
+      // Preview Simulator buttons (web only)
+      document.getElementById('simHitTargetBtn').addEventListener('click', () => {
+        battery.level = config.targetPct;
+        battery.isCharging = true;
+        battery.status = 'Charging';
+        lastFullAlarmLevel = -1;
+        logReading(true);
+        renderAll();
+        checkAlarmTriggers();
+      });
+      document.getElementById('simHeatSpikeBtn').addEventListener('click', () => {
+        battery.temperature = 43.5;
+        lastHeatAlarmTime = 0;
+        logReading(true);
+        renderAll();
+        checkAlarmTriggers();
+      });
+      document.getElementById('simSlowChargeBtn').addEventListener('click', () => {
+        battery.isCharging = true;
+        battery.currentMa = 320;
+        battery.temperature = 39.2;
+        logReading(true);
+        renderAll();
+        showToast('Simulated slow cable — check Issues tab');
+      });
+      document.getElementById('simResetBtn').addEventListener('click', () => {
+        battery = { ...battery, level: 76, temperature: 34.2, voltageMv: 4180, currentMa: 1850, isCharging: true, health: 'Good' };
+        logReading(true);
+        renderAll();
+      });
+
+      // Multi-Slot Local Storage Tone Picker (Full Charge / Heat / Low)
+      window.onCustomToneSelected = function (slot, name) {
+        const s = (slot === 'heat' || slot === 'low') ? slot : 'full';
+        if (!config.tones) config.tones = { full: 'Default System Alarm', heat: 'Default System Alarm', low: 'Default System Alarm' };
+        config.tones[s] = name || 'Custom Storage Audio';
+        saveConfig();
+        renderAll();
+        showToast(`${s.toUpperCase()} tone set: ${config.tones[s]}`);
+      };
+
+      document.querySelectorAll('[data-pick-slot]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          activePickSlot = btn.dataset.pickSlot;
+          if (window.AndroidBatteryBridge && typeof window.AndroidBatteryBridge.pickCustomToneFor === 'function') {
+            window.AndroidBatteryBridge.pickCustomToneFor(activePickSlot);
+          } else {
+            document.getElementById('webAudioToneInput').click();
+          }
+        });
+      });
+
+      document.getElementById('webAudioToneInput').addEventListener('change', e => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        if (webCustomAudioUrls[activePickSlot]) {
+          try { URL.revokeObjectURL(webCustomAudioUrls[activePickSlot]); } catch (err) {}
+        }
+        webCustomAudioUrls[activePickSlot] = URL.createObjectURL(file);
+        if (!config.tones) config.tones = { full: 'Default System Alarm', heat: 'Default System Alarm', low: 'Default System Alarm' };
+        config.tones[activePickSlot] = file.name;
+        saveConfig();
+        renderAll();
+        showToast(`${activePickSlot.toUpperCase()} tone set: ${file.name}`);
+        e.target.value = '';
+      });
+
+      document.querySelectorAll('[data-reset-slot]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const s = btn.dataset.resetSlot;
+          webCustomAudioUrls[s] = '';
+          if (!config.tones) config.tones = { full: 'Default System Alarm', heat: 'Default System Alarm', low: 'Default System Alarm' };
+          config.tones[s] = 'Default System Alarm';
+          saveConfig();
+          if (window.AndroidBatteryBridge && typeof window.AndroidBatteryBridge.clearCustomToneFor === 'function') {
+            window.AndroidBatteryBridge.clearCustomToneFor(s);
+          }
+          renderAll();
+          showToast(`${s.toUpperCase()} tone reset to Default`);
+        });
+      });
+
+      document.querySelectorAll('[data-test-slot]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const s = btn.dataset.testSlot;
+          if (s === 'heat') triggerAlarm('Test Overheat Alarm (42°C)', 'Playing your selected Battery Heat / Temp alarm tone.', true, 'heat');
+          else if (s === 'low') triggerAlarm('Test Low Battery Alarm (20%)', 'Playing your selected Low Battery alarm tone.', true, 'low');
+          else triggerAlarm(`Test Charge Full (${config.targetPct}%)`, 'Playing your selected Full Charge alarm tone.', false, 'full');
+        });
+      });
+
+      document.querySelectorAll('#alertModeChips .chip').forEach(c => {
+        c.addEventListener('click', () => {
+          config.alertMode = c.dataset.amode;
+          saveConfig();
+          renderAll();
+        });
+      });
+
+      document.getElementById('alarmVolSlider').addEventListener('input', e => {
+        config.alarmVolume = Number(e.target.value);
+        saveConfig();
+        renderAll();
+      });
+
+      document.getElementById('toggleVoiceAlert').addEventListener('click', () => {
+        config.voiceAlert = !config.voiceAlert;
+        saveConfig();
+        renderAll();
+      });
+
+      document.getElementById('toggleAutoStopUnplug').addEventListener('click', () => {
+        config.autoStopUnplug = !config.autoStopUnplug;
+        saveConfig();
+        renderAll();
+      });
+
+      document.getElementById('toggleAutoOpenPlug').addEventListener('click', () => {
+        config.autoOpenOnPlug = !config.autoOpenOnPlug;
+        saveConfig();
+        renderAll();
+        if (config.autoOpenOnPlug && window.AndroidBatteryBridge && typeof window.AndroidBatteryBridge.ensureAutoLaunchPermission === 'function') {
+          window.AndroidBatteryBridge.ensureAutoLaunchPermission();
+        }
+        showToast(config.autoOpenOnPlug ? 'Auto-open on charger plug-in ON' : 'Auto-open on charger plug-in OFF');
+      });
+
+      // =========================================================
+      // HYPER-ULTRA HARDWARE AUTO-ADAPTATION ENGINE
+      // =========================================================
+      let deviceHw = {
+        model: navigator.platform || 'Mobile Device',
+        ramGb: navigator.deviceMemory || 6,
+        cpuCores: navigator.hardwareConcurrency || 8,
+        refreshHz: 60,
+        androidVer: 'Web',
+        ignoringBatteryOpt: true,
+        autoTier: 'ultra'
+      };
+
+      function computeAutoTier(hw) {
+        if (hw.ramGb < 4 || hw.cpuCores <= 4) return 'lite';
+        if (hw.ramGb >= 6 && hw.refreshHz >= 90) return 'ultra';
+        return 'balanced';
+      }
+
+      function applyPerformanceProfile() {
+        deviceHw.autoTier = computeAutoTier(deviceHw);
+        const activeTier = config.perfMode === 'auto' ? deviceHw.autoTier : config.perfMode;
+        document.body.setAttribute('data-perf', activeTier);
+
+        const badge = document.getElementById('perfTierBadge');
+        if (badge) {
+          badge.textContent = (config.perfMode === 'auto' ? 'AUTO · ' : '') + activeTier.toUpperCase();
+        }
+        const mEl = document.getElementById('hwModelVal');
+        const cEl = document.getElementById('hwCpuHzVal');
+        const rEl = document.getElementById('hwRamVal');
+        const oEl = document.getElementById('hwOemExemptVal');
+        if (mEl) mEl.textContent = deviceHw.model;
+        if (cEl) cEl.textContent = `${Math.round(deviceHw.refreshHz)}Hz · ${deviceHw.cpuCores} Cores`;
+        if (rEl) rEl.textContent = `${Number(deviceHw.ramGb).toFixed(1)} GB RAM`;
+        if (oEl) {
+          oEl.textContent = deviceHw.ignoringBatteryOpt ? 'Whitelisted' : 'Tap Below';
+          oEl.style.color = deviceHw.ignoringBatteryOpt ? 'var(--accent)' : 'var(--warn)';
+        }
+        document.querySelectorAll('#perfModeChips .chip').forEach(c => {
+          c.classList.toggle('active', c.dataset.perfOpt === config.perfMode);
+        });
+
+        const pollMs = activeTier === 'ultra' ? 1500 : (activeTier === 'balanced' ? 2500 : 4000);
+        if (window.AndroidBatteryBridge && typeof window.AndroidBatteryBridge.setPollIntervalMs === 'function') {
+          window.AndroidBatteryBridge.setPollIntervalMs(pollMs);
+        }
+      }
+
+      window.onNativeHardwareProfile = function (jsonStr) {
+        try {
+          const hw = typeof jsonStr === 'string' ? JSON.parse(jsonStr) : jsonStr;
+          if (!hw) return;
+          deviceHw = { ...deviceHw, ...hw };
+          applyPerformanceProfile();
+        } catch (e) {}
+      };
+
+      document.querySelectorAll('#perfModeChips .chip').forEach(c => {
+        c.addEventListener('click', () => {
+          config.perfMode = c.dataset.perfOpt;
+          saveConfig();
+          applyPerformanceProfile();
+          showToast('Performance mode: ' + config.perfMode.toUpperCase());
+        });
+      });
+
+      document.getElementById('oemKeepAliveBtn').addEventListener('click', () => {
+        if (window.AndroidBatteryBridge && typeof window.AndroidBatteryBridge.requestIgnoreBatteryOptimization === 'function') {
+          window.AndroidBatteryBridge.requestIgnoreBatteryOptimization();
+        } else {
+          showToast('Opens Android Battery Exemption inside APK');
+        }
+      });
+
+      applyPerformanceProfile();
+
+      // Init
+      if (heatLog.length === 0) logReading(true);
+      applyTheme(config.theme);
+      syncConfigToAndroid();
+      renderAll();
+    })();
+  </script>
+</body>
+</html>
